@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RING KINGS 1v1 - Online Multiplayer Boxing</title>
+<script src="https://unpkg.com"></script>
+<style>
+  :root {
+    --bg: #0f172a;
+    --panel: #1e293b;
+    --accent: #ef4444;
+    --blue: #3b82f6;
+    --gold: #f59e0b;
+    --text: #f8fafc;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; user-select: none; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    overflow: hidden;
+  }
+  #game-wrapper {
+    position: relative;
+    width: 900px;
+    max-width: 98vw;
+    aspect-ratio: 16 / 9;
+    background: #090d16;
+    border: 4px solid #334155;
+    border-radius: 12px;
+    box-shadow: 0 25px 50px -12px rgba(0,0,0,0.7);
+    overflow: hidden;
+  }
+  canvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+  /* UI Overlay Screens */
+  .overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.92);
+    backdrop-filter: blur(6px);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    text-align: center;
+    z-index: 10;
+  }
+  .hidden { display: none !important; }
+  h1 {
+    font-size: 3.2rem;
+    font-weight: 900;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    background: linear-gradient(to right, #ef4444, #f59e0b, #3b82f6);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    margin-bottom: 8px;
+  }
+  p.sub { color: #94a3b8; margin-bottom: 24px; font-size: 1rem; }
+  .menu-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    width: 100%;
+    max-width: 560px;
+  }
+  .card {
+    background: var(--panel);
+    border: 1px solid #334155;
+    padding: 20px;
+    border-radius: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .card h3 { font-size: 1.1rem; color: #e2e8f0; }
+  button {
+    background: var(--accent);
+    color: white;
+    border: none;
+    padding: 12px 18px;
+    border-radius: 6px;
+    font-weight: 700;
+    font-size: 0.95rem;
+    cursor: pointer;
+    transition: transform 0.1s, filter 0.15s;
+  }
+  button:hover { filter: brightness(1.12); }
+  button:active { transform: scale(0.97); }
+  button.blue { background: var(--blue); }
+  button.secondary { background: #334155; }
+  input {
+    background: #0f172a;
+    border: 1px solid #475569;
+    color: white;
+    padding: 10px 12px;
+    border-radius: 6px;
+    text-align: center;
+    font-size: 1.1rem;
+    font-weight: 700;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+  }
+  .room-code-box {
+    background: #0f172a;
+    border: 2px dashed var(--gold);
+    padding: 10px 20px;
+    border-radius: 8px;
+    font-size: 1.8rem;
+    font-weight: 900;
+    letter-spacing: 5px;
+    color: var(--gold);
+    margin: 10px 0;
+    cursor: pointer;
+  }
+  .controls-bar {
+    margin-top: 14px;
+    display: flex;
+    gap: 24px;
+    font-size: 0.85rem;
+    color: #94a3b8;
+    background: var(--panel);
+    padding: 10px 20px;
+    border-radius: 8px;
+    border: 1px solid #334155;
+  }
+  kbd {
+    background: #0f172a;
+    border: 1px solid #475569;
+    padding: 2px 6px;
+    border-radius: 4px;
+    color: #f8fafc;
+    font-weight: 600;
+  }
+  #status-msg { color: var(--gold); font-size: 0.9rem; min-height: 20px; margin-top: 8px; }
+</style>
+</head>
+<body>
+
+<div id="game-wrapper">
+  <canvas id="ring" width="900" height="506"></canvas>
+
+  <!-- Main Menu -->
+  <div id="menu-screen" class="overlay">
+    <h1>Ring Kings 1v1</h1>
+    <p class="sub">Serverless Peer-to-Peer Boxing • GitHub Pages Ready</p>
+
+    <div class="menu-grid">
+      <div class="card">
+        <h3>Online 1v1 Match</h3>
+        <button id="btn-host">Create Room (P1 Red)</button>
+        <div style="display:flex; gap:6px;">
+          <input id="join-input" type="text" maxlength="5" placeholder="CODE" style="width: 100%;">
+          <button id="btn-join" class="blue">Join</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Same-Screen Brawl</h3>
+        <p style="font-size:0.85rem; color:#94a3b8; flex-grow:1;">Play against a friend on the same keyboard right now.</p>
+        <button id="btn-local" class="secondary">Local 2-Player</button>
+      </div>
+    </div>
+    <div id="status-msg"></div>
+  </div>
+
+  <!-- Waiting Lobby -->
+  <div id="lobby-screen" class="overlay hidden">
+    <h2>Waiting for Opponent...</h2>
+    <p class="sub">Share this 5-letter room code with your friend:</p>
+    <div id="display-code" class="room-code-box" title="Click to copy">-----</div>
+    <p style="font-size:0.85rem; color:#94a3b8; margin-bottom:20px;">Click code to copy • Match starts automatically when P2 joins</p>
+    <button id="btn-cancel" class="secondary">Cancel</button>
+  </div>
+
+  <!-- Game Over Screen -->
+  <div id="gameover-screen" class="overlay hidden">
+    <h1 id="winner-text">RED WINS BY KO!</h1>
+    <p class="sub" id="ko-sub">What a brutal knockout.</p>
+    <div style="display:flex; gap:12px;">
+      <button id="btn-rematch">Rematch</button>
+      <button id="btn-home" class="secondary">Main Menu</button>
+    </div>
+  </div>
+</div>
+
+<div class="controls-bar">
+  <div><strong style="color:#ef4444;">Online / P1 Controls:</strong> <kbd>A</kbd><kbd>D</kbd> Move • <kbd>J</kbd> Jab • <kbd>K</kbd> Heavy Hook • <kbd>L</kbd> Block</div>
+  <div><strong style="color:#3b82f6;">Local P2:</strong> <kbd>←</kbd><kbd>→</kbd> Move • <kbd>1</kbd> Jab • <kbd>2</kbd> Heavy • <kbd>3</kbd> Block</div>
+</div>
+
+<script>
+const canvas = document.getElementById('ring');
+const ctx = canvas.getContext('2d');
+
+// UI Elements
+const menuScreen = document.getElementById('menu-screen');
+const lobbyScreen = document.getElementById('lobby-screen');
+const gameoverScreen = document.getElementById('gameover-screen');
+const statusMsg = document.getElementById('status-msg');
+const displayCode = document.getElementById('display-code');
+const joinInput = document.getElementById('join-input');
+
+// Game Constants
+const FLOOR_Y = 415;
+const RING_LEFT = 110;
+const RING_RIGHT = 790;
+const GRAVITY = 0.7;
+
+// Networking State
+let peer = null;
+let conn = null;
+let mode = 'local'; // 'local', 'host', 'client'
+let roomCode = '';
+
+// Game State
+let gameRunning = false;
+let shakeTime = 0;
+let particles = [];
+let floatingTexts = [];
+let roundTimer = 99;
+let timerInterval = null;
+
+// Input Tracking
+const keys = {};
+const remoteKeys = { left: false, right: false, jab: false, heavy: false, block: false };
+
+window.addEventListener('keydown', e => { keys[e.code] = true; });
+window.addEventListener('keyup', e => { keys[e.code] = false; });
+
+// Generate 5-char room code
+function makeCode() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let res = '';
+  for (let i = 0; i < 5; i++) res += chars[Math.floor(Math.random() * chars.length)];
+  return res;
+}
+
+// Sound Synthesizer (Web Audio API - zero external files needed)
+const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+function playSound(type) {
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+
+  const now = audioCtx.currentTime;
+  if (type === 'jab') {
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(180, now);
+    osc.frequency.exponentialRampToValueAtTime(45, now + 0.12);
+    gain.gain.setValueAtTime(0.3, now);
+    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.12);
+    osc.start(now); osc.stop(now + 0.12);
+  } else if (type === 'heavy') {
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(120, now);
+    osc.frequency.exponentialRampToValueAtTime(28, now + 0.25);
+    gain.gain.setValueAtTime(0.5, now);
+    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.25);
+    osc.start(now); osc.stop(now + 0.25);
+  } else if (type === 'block') {
+    osc.type = 'square';
+    osc.frequency.setValueAtTime(320, now);
+    osc.frequency.exponentialRampToValueAtTime(150, now + 0.08);
+    gain.gain.setValueAtTime(0.15, now);
+    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.08);
+    osc.start(now); osc.stop(now + 0.08);
+  } else if (type === 'whiff') {
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(260, now);
+    osc.frequency.exponentialRampToValueAtTime(90, now + 0.09);
+    gain.gain.setValueAtTime(0.08, now);
+    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.09);
+    osc.start(now); osc.stop(now + 0.09);
+  }
+}
+
+class Boxer {
+  constructor(x, color, facing, name) {
+    this.startX = x;
+    this.x = x;
+    this.y = FLOOR_Y;
+    this.vx = 0;
+    this.color = color;
+    this.facing = facing; // 1 = right, -1 = left
+    this.name = name;
+    this.hp = 100;
+    this.stamina = 100;
+    this.state = 'idle'; // idle, jab, heavy, block, stun, ko
+    this.stateTimer = 0;
+    this.hasHitThisSwing = false;
+    this.bobOffset = 0;
+  }
+
+  reset() {
+    this.x = this.startX;
+    this.y = FLOOR_Y;
+    this.vx = 0;
+    this.hp = 100;
+    this.stamina = 100;
+    this.state = 'idle';
+    this.stateTimer = 0;
+    this.hasHitThisSwing = false;
+  }
+
+  update(input, opponent) {
+    if (this.state === 'ko') return;
+
+    // Face opponent automatically when idle or blocking
+    if (this.state === 'idle' || this.state === 'block') {
+      this.facing = opponent.x >= this.x ? 1 : -1;
+    }
+
+    // Regenerate stamina
+    if (this.state === 'idle') {
+      this.stamina = Math.min(100, this.stamina + 0.35);
+    } else if (this.state === 'block') {
+      this.stamina = Math.min(100, this.stamina + 0.1);
+    }
+
+    // Handle active timers
+    if (this.stateTimer > 0) {
+      this.stateTimer--;
+      if (this.stateTimer <= 0 && this.state !== 'ko') {
+        this.state = 'idle';
