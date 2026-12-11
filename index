@@ -41,7 +41,6 @@
     height: 100%;
     display: block;
   }
-  /* UI Overlay Screens */
   .overlay {
     position: absolute;
     inset: 0;
@@ -126,6 +125,8 @@
   .controls-bar {
     margin-top: 14px;
     display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
     gap: 24px;
     font-size: 0.85rem;
     color: #94a3b8;
@@ -142,7 +143,7 @@
     color: #f8fafc;
     font-weight: 600;
   }
-  #status-msg { color: var(--gold); font-size: 0.9rem; min-height: 20px; margin-top: 8px; }
+  #status-msg { color: var(--gold); font-size: 0.9rem; min-height: 20px; margin-top: 12px; }
 </style>
 </head>
 <body>
@@ -215,7 +216,6 @@ const joinInput = document.getElementById('join-input');
 const FLOOR_Y = 415;
 const RING_LEFT = 110;
 const RING_RIGHT = 790;
-const GRAVITY = 0.7;
 
 // Networking State
 let peer = null;
@@ -238,7 +238,6 @@ const remoteKeys = { left: false, right: false, jab: false, heavy: false, block:
 window.addEventListener('keydown', e => { keys[e.code] = true; });
 window.addEventListener('keyup', e => { keys[e.code] = false; });
 
-// Generate 5-char room code
 function makeCode() {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   let res = '';
@@ -246,7 +245,7 @@ function makeCode() {
   return res;
 }
 
-// Sound Synthesizer (Web Audio API - zero external files needed)
+// Web Audio API Sound Effects
 const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
 function playSound(type) {
   if (audioCtx.state === 'suspended') audioCtx.resume();
@@ -294,11 +293,11 @@ class Boxer {
     this.y = FLOOR_Y;
     this.vx = 0;
     this.color = color;
-    this.facing = facing; // 1 = right, -1 = left
+    this.facing = facing;
     this.name = name;
     this.hp = 100;
     this.stamina = 100;
-    this.state = 'idle'; // idle, jab, heavy, block, stun, ko
+    this.state = 'idle';
     this.stateTimer = 0;
     this.hasHitThisSwing = false;
     this.bobOffset = 0;
@@ -318,20 +317,477 @@ class Boxer {
   update(input, opponent) {
     if (this.state === 'ko') return;
 
-    // Face opponent automatically when idle or blocking
     if (this.state === 'idle' || this.state === 'block') {
       this.facing = opponent.x >= this.x ? 1 : -1;
     }
 
-    // Regenerate stamina
     if (this.state === 'idle') {
       this.stamina = Math.min(100, this.stamina + 0.35);
     } else if (this.state === 'block') {
       this.stamina = Math.min(100, this.stamina + 0.1);
     }
 
-    // Handle active timers
     if (this.stateTimer > 0) {
       this.stateTimer--;
       if (this.stateTimer <= 0 && this.state !== 'ko') {
         this.state = 'idle';
+        this.hasHitThisSwing = false;
+      }
+    }
+
+    if (this.state === 'idle' || this.state === 'block') {
+      const speed = this.state === 'block' ? 1.8 : 4.2;
+      if (input.left) this.vx = -speed;
+Use code with caution.
+else if (input.right) this.vx = speed;
+else this.vx *= 0.7;
+if (input.block && this.stamina > 5) {
+this.state = 'block';
+} else if (this.state === 'block') {
+this.state = 'idle';
+}
+if (this.state === 'idle') {
+if (input.jab && this.stamina >= 12) {
+this.state = 'jab';
+this.stateTimer = 16;
+this.stamina -= 12;
+this.hasHitThisSwing = false;
+this.vx = this.facing * 2.5;
+playSound('whiff');
+} else if (input.heavy && this.stamina >= 28) {
+this.state = 'heavy';
+this.stateTimer = 30;
+this.stamina -= 28;
+this.hasHitThisSwing = false;
+this.vx = this.facing * 4.5;
+playSound('whiff');
+}
+}
+} else {
+this.vx *= 0.85;
+}
+this.x += this.vx;
+this.x = Math.max(RING_LEFT + 25, Math.min(RING_RIGHT - 25, this.x));
+const dist = Math.abs(this.x - opponent.x);
+if (dist < 48) {
+const push = (48 - dist) / 2;
+if (this.x < opponent.x) { this.x -= push; opponent.x += push; }
+else { this.x += push; opponent.x -= push; }
+}
+if ((this.state === 'jab' && this.stateTimer >= 6 && this.stateTimer <= 12) ||
+(this.state === 'heavy' && this.stateTimer >= 10 && this.stateTimer <= 18)) {
+const reach = this.state === 'jab' ? 88 : 102;
+const inRange = Math.abs((this.x + this.facing * 30) - opponent.x) <= reach - 20;
+if (inRange && !this.hasHitThisSwing && opponent.state !== 'ko') {
+this.hasHitThisSwing = true;
+this.landHit(opponent);
+}
+}
+this.bobOffset = Math.sin(Date.now() * 0.01) * 3;
+}
+landHit(opponent) {
+const isHeavy = this.state === 'heavy';
+let dmg = isHeavy ? 17 : 7;
+const isBlocked = opponent.state === 'block';
+if (isBlocked) {
+dmg = Math.ceil(dmg * 0.2);
+opponent.stamina = Math.max(0, opponent.stamina - (isHeavy ? 22 : 8));
+opponent.vx = this.facing * (isHeavy ? 6 : 3);
+playSound('block');
+spawnParticles(opponent.x, opponent.y - 85, '#94a3b8', 6);
+spawnText(opponent.x, opponent.y - 135, 'BLOCKED', '#cbd5e1');
+if (opponent.stamina <= 0) {
+opponent.state = 'stun';
+opponent.stateTimer = 35;
+spawnText(opponent.x, opponent.y - 160, 'GUARD BREAK!', '#f59e0b');
+}
+} else {
+if (opponent.state === 'heavy') {
+dmg = Math.round(dmg * 1.4);
+spawnText(opponent.x, opponent.y - 160, 'COUNTER!', '#f59e0b');
+}
+opponent.hp = Math.max(0, opponent.hp - dmg);
+opponent.state = 'stun';
+opponent.stateTimer = isHeavy ? 22 : 11;
+opponent.vx = this.facing * (isHeavy ? 11 : 5);
+shakeTime = isHeavy ? 12 : 5;
+playSound(isHeavy ? 'heavy' : 'jab');
+spawnParticles(opponent.x, opponent.y - 90, isHeavy ? '#f59e0b' : '#ef4444', isHeavy ? 16 : 8);
+spawnText(opponent.x, opponent.y - 135, -${dmg}, isHeavy ? '#f59e0b' : '#ffffff');
+if (opponent.hp <= 0) {
+opponent.state = 'ko';
+endMatch(this, 'KO');
+}
+}
+}
+draw() {
+ctx.save();
+ctx.translate(this.x, this.y);
+// Shadow
+ctx.fillStyle = 'rgba(0,0,0,0.45)';
+ctx.beginPath();
+ctx.ellipse(0, 4, 34, 10, 0, 0, Math.PI * 2);
+ctx.fill();
+if (this.state === 'ko') {
+ctx.rotate(-this.facing * Math.PI / 2);
+ctx.translate(15, -10);
+}
+const bob = this.state === 'idle' ? this.bobOffset : 0;
+// Legs
+ctx.strokeStyle = '#e2e8f0';
+ctx.lineWidth = 10;
+ctx.lineCap = 'round';
+ctx.beginPath(); ctx.moveTo(-10, -45); ctx.lineTo(-18, -4); ctx.stroke();
+ctx.beginPath(); ctx.moveTo(10, -45); ctx.lineTo(18, -4); ctx.stroke();
+// Shorts
+ctx.fillStyle = this.color;
+ctx.fillRect(-18, -62 + bob, 36, 22);
+ctx.fillStyle = '#ffffff';
+ctx.fillRect(-18, -62 + bob, 36, 5);
+// Torso
+ctx.fillStyle = this.state === 'stun' ? '#fca5a5' : '#f1c27d';
+ctx.beginPath();
+ctx.roundRect(-19, -105 + bob, 38, 45, 8);
+ctx.fill();
+// Head
+ctx.beginPath();
+ctx.arc(this.facing * 4, -122 + bob, 16, 0, Math.PI * 2);
+ctx.fill();
+// Headband
+ctx.fillStyle = this.color;
+ctx.fillRect(-12 + this.facing * 4, -132 + bob, 24, 6);
+// Gloves Positioning
+let leadX = this.facing * 24;
+let leadY = -95 + bob;
+let rearX = -this.facing * 8;
+let rearY = -92 + bob;
+if (this.state === 'block') {
+leadX = this.facing * 18;
+leadY = -118 + bob;
+rearX = this.facing * 10;
+rearY = -114 + bob;
+} else if (this.state === 'jab') {
+leadX = this.facing * 68;
+leadY = -105 + bob;
+} else if (this.state === 'heavy') {
+rearX = this.facing * 78;
+rearY = -102 + bob;
+leadX = -this.facing * 10;
+}
+// Rear Arm & Glove
+ctx.strokeStyle = '#e0ac69';
+ctx.lineWidth = 8;
+ctx.beginPath(); ctx.moveTo(-this.facing * 12, -95 + bob); ctx.lineTo(rearX, rearY); ctx.stroke();
+drawGlove(rearX, rearY, this.color);
+// Lead Arm & Glove
+ctx.beginPath(); ctx.moveTo(this.facing * 12, -95 + bob); ctx.lineTo(leadX, leadY); ctx.stroke();
+drawGlove(leadX, leadY, this.color);
+// Block Shield Visual
+if (this.state === 'block') {
+ctx.strokeStyle = 'rgba(148, 163, 184, 0.7)';
+ctx.lineWidth = 4;
+ctx.beginPath();
+ctx.arc(this.facing * 16, -110 + bob, 26, -0.8, 0.8);
+ctx.stroke();
+}
+ctx.restore();
+}
+}
+function drawGlove(x, y, color) {
+ctx.fillStyle = color;
+ctx.beginPath();
+ctx.arc(x, y, 12, 0, Math.PI * 2);
+ctx.fill();
+ctx.strokeStyle = '#0f172a';
+ctx.lineWidth = 2;
+ctx.stroke();
+}
+const p1 = new Boxer(300, '#ef4444', 1, 'RED CORNER');
+const p2 = new Boxer(600, '#3b82f6', -1, 'BLUE CORNER');
+function spawnParticles(x, y, color, count) {
+for (let i = 0; i < count; i++) {
+particles.push({
+x, y,
+vx: (Math.random() - 0.5) * 10,
+vy: (Math.random() - 0.8) * 9,
+life: 22 + Math.random() * 10,
+color
+});
+}
+}
+function spawnText(x, y, text, color) {
+floatingTexts.push({ x, y, text, color, life: 35 });
+}
+function getLocalP1Input() {
+return {
+left: !!(keys['KeyA']),
+right: !!(keys['KeyD']),
+jab: !!(keys['KeyJ']),
+heavy: !!(keys['KeyK']),
+block: !!(keys['KeyL'])
+};
+}
+function getLocalP2Input() {
+return {
+left: !!(keys['ArrowLeft']),
+right: !!(keys['ArrowRight']),
+jab: !!(keys['Numpad1'] || keys['Digit1']),
+heavy: !!(keys['Numpad2'] || keys['Digit2']),
+block: !!(keys['Numpad3'] || keys['Digit3'])
+};
+}
+function startMatch() {
+p1.reset();
+p2.reset();
+particles = [];
+floatingTexts = [];
+roundTimer = 99;
+gameRunning = true;
+menuScreen.classList.add('hidden');
+lobbyScreen.classList.add('hidden');
+gameoverScreen.classList.add('hidden');
+clearInterval(timerInterval);
+timerInterval = setInterval(() => {
+if (!gameRunning) return;
+if (mode !== 'client') {
+roundTimer--;
+if (roundTimer <= 0) {
+if (p1.hp > p2.hp) endMatch(p1, 'DECISION');
+else if (p2.hp > p1.hp) endMatch(p2, 'DECISION');
+else endMatch(null, 'DRAW');
+}
+}
+}, 1000);
+}
+function endMatch(winner, method) {
+gameRunning = false;
+clearInterval(timerInterval);
+const winText = document.getElementById('winner-text');
+const subText = document.getElementById('ko-sub');
+if (!winner) {
+winText.textContent = "SPLIT DRAW!";
+subText.textContent = "Judges couldn't separate them.";
+} else {
+winText.textContent = ${winner.name} WINS!;
+subText.textContent = method === 'KO' ? 'Victory by Devastating Knockout!' : 'Victory by Judges Decision!';
+}
+gameoverScreen.classList.remove('hidden');
+if (mode === 'host' && conn && conn.open) {
+conn.send({ type: 'gameover', winnerName: winner ? winner.name : null, method });
+}
+}
+function drawArena() {
+ctx.fillStyle = '#090d16';
+ctx.fillRect(0, 0, canvas.width, canvas.height);
+const grad = ctx.createRadialGradient(450, 50, 20, 450, 220, 480);
+grad.addColorStop(0, 'rgba(56, 189, 248, 0.16)');
+grad.addColorStop(1, 'rgba(9, 13, 22, 0)');
+ctx.fillStyle = grad;
+ctx.fillRect(0, 0, canvas.width, canvas.height);
+ctx.fillStyle = '#1e293b';
+ctx.beginPath();
+ctx.moveTo(70, FLOOR_Y + 35);
+ctx.lineTo(120, FLOOR_Y - 25);
+ctx.lineTo(780, FLOOR_Y - 25);
+ctx.lineTo(830, FLOOR_Y + 35);
+ctx.closePath();
+ctx.fill();
+ctx.fillStyle = '#0f172a';
+ctx.fillRect(70, FLOOR_Y + 35, 760, 60);
+const ropeHeights = [FLOOR_Y - 45, FLOOR_Y - 80, FLOOR_Y - 115];
+ropeHeights.forEach((ry, idx) => {
+ctx.strokeStyle = idx === 1 ? '#ffffff' : '#ef4444';
+ctx.lineWidth = 4;
+ctx.beginPath();
+ctx.moveTo(115, ry);
+ctx.lineTo(785, ry);
+ctx.stroke();
+});
+ctx.fillStyle = '#ef4444';
+ctx.fillRect(105, FLOOR_Y - 130, 16, 165);
+ctx.fillStyle = '#3b82f6';
+ctx.fillRect(779, FLOOR_Y - 130, 16, 165);
+}
+function drawHUD() {
+// P1 Health
+ctx.fillStyle = '#1e293b';
+ctx.fillRect(40, 28, 340, 24);
+ctx.fillStyle = '#ef4444';
+ctx.fillRect(40, 28, 340 * (p1.hp / 100), 24);
+ctx.strokeStyle = '#475569';
+ctx.lineWidth = 2;
+ctx.strokeRect(40, 28, 340, 24);
+// P1 Stamina
+ctx.fillStyle = '#0f172a';
+ctx.fillRect(40, 56, 220, 8);
+ctx.fillStyle = '#f59e0b';
+ctx.fillRect(40, 56, 220 * (p1.stamina / 100), 8);
+// P2 Health
+ctx.fillStyle = '#1e293b';
+ctx.fillRect(520, 28, 340, 24);
+const p2Width = 340 * (p2.hp / 100);
+ctx.fillStyle = '#3b82f6';
+ctx.fillRect(520 + (340 - p2Width), 28, p2Width, 24);
+ctx.strokeStyle = '#475569';
+ctx.strokeRect(520, 28, 340, 24);
+// P2 Stamina
+ctx.fillStyle = '#0f172a';
+ctx.fillRect(640, 56, 220, 8);
+const p2StamW = 220 * (p2.stamina / 100);
+ctx.fillStyle = '#f59e0b';
+ctx.fillRect(640 + (220 - p2StamW), 56, p2StamW, 8);
+// Timer
+ctx.fillStyle = '#0f172a';
+ctx.fillRect(415, 20, 70, 46);
+ctx.strokeStyle = '#f59e0b';
+ctx.strokeRect(415, 20, 70, 46);
+ctx.fillStyle = '#ffffff';
+ctx.font = '900 26px system-ui';
+ctx.textAlign = 'center';
+ctx.fillText(roundTimer, 450, 52);
+// Labels
+ctx.font = '700 13px system-ui';
+ctx.textAlign = 'left';
+ctx.fillStyle = '#fca5a5';
+ctx.fillText('P1 RED', 40, 20);
+ctx.textAlign = 'right';
+ctx.fillStyle = '#93c5fd';
+ctx.fillText('P2 BLUE', 860, 20);
+}
+function loop() {
+requestAnimationFrame(loop);
+ctx.save();
+if (shakeTime > 0) {
+shakeTime--;
+ctx.translate((Math.random() - 0.5) * 10, (Math.random() - 0.5) * 10);
+}
+drawArena();
+if (gameRunning) {
+if (mode === 'local') {
+p1.update(getLocalP1Input(), p2);
+p2.update(getLocalP2Input(), p1);
+} else if (mode === 'host') {
+p1.update(getLocalP1Input(), p2);
+p2.update(remoteKeys, p1);
+if (conn && conn.open) {
+conn.send({
+type: 'state',
+timer: roundTimer,
+p1: { x: p1.x, hp: p1.hp, stamina: p1.stamina, state: p1.state, facing: p1.facing },
+p2: { x: p2.x, hp: p2.hp, stamina: p2.stamina, state: p2.state, facing: p2.facing }
+});
+}
+} else if (mode === 'client') {
+if (conn && conn.open) {
+conn.send({ type: 'input', keys: getLocalP1Input() });
+}
+}
+}
+p1.draw();
+p2.draw();
+particles.forEach((pt, i) => {
+pt.x += pt.vx;
+pt.y += pt.vy;
+pt.vy += 0.4;
+pt.life--;
+ctx.fillStyle = pt.color;
+ctx.fillRect(pt.x, pt.y, 5, 5);
+if (pt.life <= 0) particles.splice(i, 1);
+});
+floatingTexts.forEach((ft, i) => {
+ft.y -= 1.1;
+ft.life--;
+ctx.font = '900 18px system-ui';
+ctx.textAlign = 'center';
+ctx.fillStyle = ft.color;
+ctx.fillText(ft.text, ft.x, ft.y);
+if (ft.life <= 0) floatingTexts.splice(i, 1);
+});
+drawHUD();
+ctx.restore();
+}
+// PeerJS Multiplayer Setup
+function setupConnection(connection) {
+conn = connection;
+conn.on('data', data => {
+if (data.type === 'input' && mode === 'host') {
+Object.assign(remoteKeys, data.keys);
+} else if (data.type === 'state' && mode === 'client') {
+roundTimer = data.timer;
+Object.assign(p1, data.p1);
+Object.assign(p2, data.p2);
+} else if (data.type === 'start') {
+startMatch();
+} else if (data.type === 'gameover') {
+const winnerObj = data.winnerName === 'RED CORNER' ? p1 : (data.winnerName === 'BLUE CORNER' ? p2 : null);
+endMatch(winnerObj, data.method);
+}
+});
+conn.on('close', () => {
+alert('Opponent disconnected.');
+location.reload();
+});
+}
+document.getElementById('btn-host').onclick = () => {
+mode = 'host';
+roomCode = makeCode();
+statusMsg.textContent = 'Initializing room...';
+peer = new Peer('ringkings-' + roomCode);
+peer.on('open', () => {
+statusMsg.textContent = '';
+displayCode.textContent = roomCode;
+menuScreen.classList.add('hidden');
+lobbyScreen.classList.remove('hidden');
+});
+peer.on('connection', connection => {
+setupConnection(connection);
+connection.on('open', () => {
+connection.send({ type: 'start' });
+startMatch();
+});
+});
+peer.on('error', err => {
+statusMsg.textContent = 'Connection error: ' + err.type;
+});
+};
+document.getElementById('btn-join').onclick = () => {
+const code = joinInput.value.trim().toUpperCase();
+if (code.length < 4) {
+statusMsg.textContent = 'Please enter a valid 5-letter room code.';
+return;
+}
+mode = 'client';
+statusMsg.textContent = 'Connecting to room ' + code + '...';
+peer = new Peer();
+peer.on('open', () => {
+const connection = peer.connect('ringkings-' + code);
+setupConnection(connection);
+connection.on('open', () => {
+statusMsg.textContent = '';
+startMatch();
+});
+});
+peer.on('error', () => {
+statusMsg.textContent = 'Room not found or host offline.';
+});
+};
+document.getElementById('btn-local').onclick = () => {
+mode = 'local';
+startMatch();
+};
+document.getElementById('btn-rematch').onclick = () => {
+if (mode === 'local') {
+startMatch();
+} else if (conn && conn.open) {
+conn.send({ type: 'start' });
+startMatch();
+}
+};
+document.getElementById('btn-home').onclick = () => location.reload();
+document.getElementById('btn-cancel').onclick = () => location.reload();
+displayCode.onclick = () => {
+navigator.clipboard.writeText(displayCode.textContent);
+displayCode.style.borderColor = '#22c55e';
+setTimeout(() => displayCode.style.borderColor = '#f59e0b', 600);
+};
+loop();
