@@ -7,7 +7,7 @@ Ring King is a 3D browser boxing game. The HTML includes the rules, renderer, ar
 Open `index.html` in a current browser. Quick Bout, Sparring Room, Local Versus, and the Daily Challenge work offline. The home-screen download button saves a fresh standalone copy of the game.
 
 - **Quick Bout** offers three bot levels. Club Rules is best of three. Bell Rush is one 30-second round.
-- **Local Versus** uses WASD and J/K/L for Red, and arrow keys and 1/2/3 for Blue. On touchscreens each fighter gets a set of buttons.
+- **Local Versus** uses WASD and F/G/H for Red on the left, and arrow keys and I/O/P for Blue on the right. F and I jab, G and O hook, and H and P guard. On touchscreens each fighter gets a set of buttons.
 - **Sparring Room** lets you practice against a partner who guards and moves without punching.
 
 ## Serve the whole game locally
