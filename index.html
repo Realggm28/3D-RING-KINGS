@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#161e22">
-<meta name="ring-server" content="">
+<meta name="ring-server" content="https://ring-kings.onrender.com">
 <meta name="description" content="Ring King is a browser boxing game with solo bouts, local two-player, and online rooms.">
 <title>Ring King — The Foundry Boxing Club</title>
 <style>
@@ -365,7 +365,7 @@ kbd{display:inline-block;border:1px solid var(--line);border-radius:4px;padding:
 
 #online-form fieldset{display:grid;gap:8px;min-width:0;margin:0;padding:8px 12px 12px;border:1px solid var(--line);border-radius:9px}
 #online-form legend{padding:0 5px;color:var(--gold);font-weight:700}
-body.original-ring:has(#game:not([hidden])) #backdrop{visibility:hidden}
+body:has(#game:not([hidden])) #backdrop{visibility:hidden}
 </style>
 </head>
 <body>
@@ -794,7 +794,134 @@ body.original-ring:has(#game:not([hidden])) #backdrop{visibility:hidden}
   }
   const still=document.createElement('canvas'), stillCtx=still.getContext('2d');
   const fore=document.createElement('canvas'), foreCtx=fore.getContext('2d');
-  const gameProjection=project(480,334,52,0);
+  const gameProjection=project(480,309,49,0);
+  const ringCorners=[[-5.45,-4.43],[5.45,-4.43],[5.45,4.43],[-5.45,4.43]];
+  const arcadeColors={
+    crimson:['#f95754','#ad3146'], cobalt:['#3ac7ef','#25689d'],
+    jade:['#68d18c','#2f825f'], amber:['#ffc758','#ad622c'], violet:['#c9a1ff','#8058bf']
+  };
+
+  function arcadeHall(c,night){
+    const sky=c.createLinearGradient(0,0,0,540);
+    sky.addColorStop(0,night?'#171c44':'#1a2646');
+    sky.addColorStop(1,night?'#31395c':'#263758');
+    c.fillStyle=sky;c.fillRect(0,0,960,540);
+    const random=seeded(512);
+    for(let row=0;row<4;row++){
+      const y=104+row*25, count=32+row*4, step=(703+row*55)/count;
+      for(let i=0;i<count;i++){
+        const x=480-(count-1)*step/2+i*step;
+        const tones=['#465a80','#54739c','#856386','#376e92'];
+        const tint=tones[Math.floor(random()*tones.length)];
+        oval(c,x,y-6-random()*6,4.5,5.7,tint);
+        c.fillStyle=tint;c.fillRect(x-5,y-4,10,10);
+      }
+      stroke(c,[85-row*23,y+7],[875+row*23,y+7],'#667a9d',2);
+    }
+    for(const x of [181,480,779]){
+      c.fillStyle='#293557';c.fillRect(x-57,22,114,18);
+      for(let bulb=0;bulb<5;bulb++){
+        c.fillStyle='#ffd19e';c.fillRect(x-46+bulb*19,30,15,4);
+      }
+    }
+  }
+
+  function arcadeRopes(c,p,edges,indices){
+    const ropeColors=['#fc6662','#fff1cb','#76d7ee'];
+    for(const [a,b] of edges){
+      const [x,z]=ringCorners[a],[xx,zz]=ringCorners[b];
+      ropeColors.forEach((color,row)=>{
+        const y=.6+row*.45;
+        stroke(c,p(x,y,z),p(xx,y,zz),'#192946',5);
+        stroke(c,p(x,y,z),p(xx,y,zz),color,2.4);
+      });
+    }
+    c.lineCap='round';
+    for(const index of indices){
+      const [x,z]=ringCorners[index];
+      stroke(c,p(x,0,z),p(x,2.25,z),'#121e36',20);
+      stroke(c,p(x,0.38,z),p(x,1.96,z),x<0?'#f46965':'#4bd3ed',13);
+      stroke(c,p(x-.045,.43,z),p(x-.045,1.92,z),x<0?'#ffaaa1':'#adecfc',3);
+    }
+    c.lineCap='butt';
+  }
+
+  function arcadeFloor(c,p,night){
+    const border=[[-5.95,-4.89],[5.95,-4.89],[5.95,4.89],[-5.95,4.89]];
+    const [bl,br,fr,fl]=border.map(([x,z])=>p(x,0,z));
+    poly(c,[fl,fr,p(5.95,-.91,4.89),p(-5.95,-.91,4.89)],'#131f38');
+    poly(c,[br,fr,p(5.95,-.91,4.89),p(5.95,-.91,-4.89)],'#18253c');
+    poly(c,[bl,br,fr,fl],night?'#4061a0':'#306b9e');
+    const line=[[-5.38,-4.37],[5.38,-4.37],[5.38,4.37],[-5.38,4.37]];
+    line.forEach(([x,z],i)=>{
+      const [xx,zz]=line[(i+1)%line.length];
+      stroke(c,p(x,.02,z),p(xx,.02,zz),'#bbeced',2.2);
+    });
+    for(const [x,z] of ringCorners){
+      poly(c,[p(x,.04,z),p(x-Math.sign(x)*1.45,.04,z),p(x,.04,z-Math.sign(z)*1.3)],x<0?'#ef615d':'#52c9ed');
+    }
+    const [x,y]=p(0,.02,0);
+    c.beginPath();
+    c.ellipse(x,y,79,37,0,0,Math.PI*2);
+    c.lineWidth=2.4;c.strokeStyle='#a5d9dc';c.stroke();
+    poly(c,[[x-23,y-14],[x-10,y-9],[x,y-20],[x+10,y-9],[x+23,y-14],[x+18,y-3],[x-18,y-3]],'#e0f2d9');
+    c.font='900 15px Arial';c.textAlign='center';c.fillStyle='#e0f2d9';c.fillText('RING KING',x,y+15);
+    arcadeRopes(c,p,[[0,1],[0,3],[1,2]],[0,1]);
+  }
+
+  function arcadeBoxer(c,p,f,op,color,t,index,flash){
+    const [x,y]=p(f.x,0,f.z);
+    const scale=y-p(f.x,1,f.z)[1];
+    const [opX]=p(op.x,0,op.z);
+    const direction=opX>=x?1:-1;
+    const [gear,shade]=arcadeColors[color]||arcadeColors[index?'cobalt':'crimson'];
+    const skin=flash?'#ffdf9a':index?'#c68858':'#e4a36f';
+    const pose=Math.sin(t*7+index)*.028-(f.guard?.11:0);
+    oval(c,x,y+2,scale*.57,scale*.2,'#14274485');
+    c.save();c.translate(x,y);c.scale(direction*scale,scale);
+    if(f.hp<=0){c.translate(0,-.16);c.rotate(Math.PI*.46);}
+    c.translate(0,-pose);
+    c.lineCap='round';
+    const limb=(from,to,width,tint)=>{
+      stroke(c,from,to,'#172137',width+.07);
+      stroke(c,from,to,tint,width);
+    };
+    limb([-.18,-.88],[-.31,-.19],.2,skin);
+    limb([.21,-.87],[.29,-.19],.2,skin);
+    limb([-.33,-.15],[-.15,-.15],.22,shade);
+    limb([.25,-.15],[.50,-.15],.22,gear);
+    limb([-.19,-1.11],[-.23,-.71],.31,shade);
+    limb([.19,-1.11],[.22,-.69],.31,gear);
+    const shoulder=[.08,-1.71];
+    const attack=f.attack;
+    const spec=attack&&RingEngine.attacks[attack.type];
+    const progress=spec?Math.max(0,1-Math.abs(attack.t-spec.wind)/(attack.t<spec.wind?spec.wind:spec.recover)):0;
+    const spacing=Math.hypot(op.x-f.x,op.z-f.z);
+    const reach=Math.max(.18,op.attack?spacing*.5-.23:spacing-.44);
+    const glove=(gx,gy,tint)=>{
+      oval(c,gx,gy,.28,.25,'#172137');
+      oval(c,gx+.023,gy-.025,.235,.209,tint);
+      oval(c,gx+.068,gy-.105,.1,.042,'#ffffff55');
+    };
+    limb([-.20,-1.64],[.24,-1.58],.17,skin);
+    glove(.32,-1.54,shade);
+
+    oval(c,-.025,-1.51,.44,.51,'#172137');
+    oval(c,-.025,-1.52,.40,.46,skin);
+    stroke(c,[-.33,-1.12],[.31,-1.12],'#fff5d9',.095);
+    oval(c,.035,-2.06,.33,.36,'#172137');
+    oval(c,.06,-2.04,.283,.305,skin);
+    oval(c,-.015,-2.25,.25,.12,index?'#413047':'#2c283d');
+    stroke(c,[-.2,-2.23],[.26,-2.19],gear,.065);
+    oval(c,.252,-2.065,.032,.034,'#171e33');
+    const fist=[Math.min(reach, .54+progress*(attack?.type==='hook'?.78:.91)),f.guard?-1.98:-1.56-progress*.17];
+    const elbow=[.22+fist[0]*.24,-1.36];
+    limb(shoulder,elbow,.19,skin);
+    limb(elbow,fist,.17,skin);
+    stroke(c,[fist[0]-.10,fist[1]+.06],fist,'#fff5d9',.23);
+    glove(...fist,gear);
+    c.restore();
+  }
   let cachedTheme='',cachedWidth=0;
   function paint(s,colors,theme,clock,impact){
     const w=canvas.clientWidth,h=canvas.clientHeight;
@@ -808,21 +935,17 @@ body.original-ring:has(#game:not([hidden])) #backdrop{visibility:hidden}
       still.width=fore.width=fullWidth;still.height=fore.height=fullHeight;
       const scaleX=fullWidth/960,scaleY=fullHeight/540;
       stillCtx.setTransform(scaleX,0,0,scaleY,0,0);
-      hall(stillCtx,960,540,false,theme);
-      oval(stillCtx,480,406,374,100,'#171722b0');
-      arenaFloor(stillCtx,gameProjection,theme);
+      arcadeHall(stillCtx,theme==='night');
+      arcadeFloor(stillCtx,gameProjection,theme==='night');
       // Front ropes and posts render separately so fighters stay inside the ring.
       foreCtx.setTransform(scaleX,0,0,scaleY,0,0);
-      const corners=[[-5.5,-4.25],[5.5,-4.25],[5.5,4.25],[-5.5,4.25]];
-      ropes(foreCtx,gameProjection,corners,[[1,2],[3,2]],true);
-      post(foreCtx,gameProjection,5.5,4.25,'#71a5bf');
-      post(foreCtx,gameProjection,-5.5,4.25,'#d2a577');
+      arcadeRopes(foreCtx,gameProjection,[[3,2]],[2,3]);
     }
     ctx.setTransform(1,0,0,1,0,0);
     ctx.drawImage(still,0,0);
     ctx.setTransform(fullWidth/960,0,0,fullHeight/540,0,0);
     const fighters=s.players.map((f,i)=>({f,i})).sort((a,b)=>a.f.z-b.f.z);
-    fighters.forEach(({f,i})=>boxer(ctx,gameProjection,f,s.players[1-i],colors[i],clock,i,f.hp<=0,impact?.side===i));
+    fighters.forEach(({f,i})=>arcadeBoxer(ctx,gameProjection,f,s.players[1-i],colors[i],clock,i,impact?.side===i));
     if(impact){
       const f=s.players[impact.side], pos=gameProjection(f.x,1.45,f.z), age=clock-impact.time;
       const move=age*120+8;
